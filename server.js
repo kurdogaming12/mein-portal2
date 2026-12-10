@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const crypto = require('crypto');
+const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -16,6 +17,15 @@ const ADMIN_PASS = "@@Sizar09";
 const API_KEY = process.env.GEMINI_API_KEY || "GEMINI_API_KEY";
 // ----------------------------------------------------
 
+// --- SUPABASE KONFIGURATION ---
+const SUPABASE_URL = process.env.SUPABASE_URL || '';
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
+const SUPABASE_TABLE = process.env.SUPABASE_STORE_TABLE || 'portal_store';
+const SUPABASE_ROW_ID = 'main';
+const hasSupabase = Boolean(SUPABASE_URL && SUPABASE_KEY);
+const supabase = hasSupabase ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+// ------------------------------
+
 // --- GEMINI MODELL & SYSTEM-ANWEISUNG ---
 const GEMINI_PRIMARY_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash';
@@ -24,18 +34,18 @@ const GEMINI_SYSTEM_INSTRUCTION =
     'Schreibe mathematische Formeln mit standardkonformem LaTeX in $...$ (inline) und $$...$$ (Block).';
 // -----------------------------------------
 
-// --- LOKALER DATA-ORDNER ---
+// --- LOKALER DATA-ORDNER (Fallback / Cache) ---
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
-// ---------------------------
+// -----------------------------------------------
 
 app.use(express.json({ limit: '15mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/fotos', express.static(path.join(__dirname, 'fotos')));
 
 process.on('unhandledRejection', (err) => {
     console.error('Unhandled Promise Rejection:', err?.message || err);
 });
-
 process.on('uncaughtException', (err) => {
     console.error('Uncaught Exception:', err?.message || err);
 });
@@ -58,36 +68,99 @@ function createEmptyStore() {
         groupMessages: [],
         chatSessions: [],
         chatMessages: [],
-        userActivities: []
+        userActivities: [],
+        gameReactions: {}
+    };
+}
+
+function normalizeStore(parsed) {
+    const base = createEmptyStore();
+    const src = parsed && typeof parsed === 'object' ? parsed : {};
+    const rawReactions = src.gameReactions && typeof src.gameReactions === 'object' ? src.gameReactions : {};
+    const cleanReactions = {};
+    for (const [gameId, val] of Object.entries(rawReactions)) {
+        cleanReactions[gameId] = {
+            likes: Number(val?.likes) || 0,
+            dislikes: Number(val?.dislikes) || 0,
+            favorites: Number(val?.favorites) || 0,
+            updated_at: val?.updated_at || new Date().toISOString()
+        };
+    }
+
+    return {
+        ...base,
+        ...src,
+        portalUsers: Array.isArray(src.portalUsers) ? src.portalUsers : [],
+        friendRequests: Array.isArray(src.friendRequests) ? src.friendRequests : [],
+        friendNicknames: Array.isArray(src.friendNicknames) ? src.friendNicknames : [],
+        directMessages: Array.isArray(src.directMessages) ? src.directMessages : [],
+        groupChats: Array.isArray(src.groupChats) ? src.groupChats : [],
+        groupMessages: Array.isArray(src.groupMessages) ? src.groupMessages : [],
+        chatSessions: Array.isArray(src.chatSessions) ? src.chatSessions : [],
+        chatMessages: Array.isArray(src.chatMessages) ? src.chatMessages : [],
+        userActivities: Array.isArray(src.userActivities) ? src.userActivities : [],
+        gameReactions: cleanReactions
     };
 }
 
 let storeCache = createEmptyStore();
 let writeChain = Promise.resolve();
 
-async function ensureStore() {
+async function writeLocalFallback() {
+    await fsp.mkdir(DATA_DIR, { recursive: true });
+    const tmpFile = DB_FILE + '.tmp';
+    const payload = JSON.stringify(storeCache, null, 2);
+    await fsp.writeFile(tmpFile, payload, 'utf8');
+    await fsp.rename(tmpFile, DB_FILE);
+}
+
+async function readLocalFallback() {
     await fsp.mkdir(DATA_DIR, { recursive: true });
     if (!fs.existsSync(DB_FILE)) {
         storeCache = createEmptyStore();
-        await fsp.writeFile(DB_FILE, JSON.stringify(storeCache, null, 2), 'utf8');
+        await writeLocalFallback();
         return;
     }
+    const raw = await fsp.readFile(DB_FILE, 'utf8');
+    const parsed = raw.trim() ? JSON.parse(raw) : {};
+    storeCache = normalizeStore(parsed);
+}
+
+async function ensureStore() {
+    if (hasSupabase) {
+        try {
+            const { data, error } = await supabase
+                .from(SUPABASE_TABLE)
+                .select('data')
+                .eq('id', SUPABASE_ROW_ID)
+                .maybeSingle();
+
+            if (error) {
+                throw new Error(error.message);
+            }
+
+            if (data && data.data) {
+                storeCache = normalizeStore(data.data);
+                return;
+            }
+
+            storeCache = createEmptyStore();
+            const { error: insertErr } = await supabase
+                .from(SUPABASE_TABLE)
+                .upsert({
+                    id: SUPABASE_ROW_ID,
+                    data: storeCache,
+                    updated_at: new Date().toISOString()
+                });
+            if (insertErr) throw new Error(insertErr.message);
+            return;
+        } catch (err) {
+            console.error('Supabase Init-Fehler, nutze lokalen Fallback:', err?.message || err);
+        }
+    }
+
     try {
-        const raw = await fsp.readFile(DB_FILE, 'utf8');
-        const parsed = raw.trim() ? JSON.parse(raw) : {};
-        storeCache = {
-            ...createEmptyStore(),
-            ...parsed,
-            portalUsers: Array.isArray(parsed.portalUsers) ? parsed.portalUsers : [],
-            friendRequests: Array.isArray(parsed.friendRequests) ? parsed.friendRequests : [],
-            friendNicknames: Array.isArray(parsed.friendNicknames) ? parsed.friendNicknames : [],
-            directMessages: Array.isArray(parsed.directMessages) ? parsed.directMessages : [],
-            groupChats: Array.isArray(parsed.groupChats) ? parsed.groupChats : [],
-            groupMessages: Array.isArray(parsed.groupMessages) ? parsed.groupMessages : [],
-            chatSessions: Array.isArray(parsed.chatSessions) ? parsed.chatSessions : [],
-            chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
-            userActivities: Array.isArray(parsed.userActivities) ? parsed.userActivities : []
-        };
+        await readLocalFallback();
     } catch (err) {
         console.error('Fehler beim Lesen von data/db.json, erstelle frischen Store:', err?.message || err);
         storeCache = createEmptyStore();
@@ -96,15 +169,27 @@ async function ensureStore() {
 }
 
 function saveStore() {
-    writeChain = writeChain.then(async () => {
-        await fsp.mkdir(DATA_DIR, { recursive: true });
-        const tmpFile = DB_FILE + '.tmp';
-        const payload = JSON.stringify(storeCache, null, 2);
-        await fsp.writeFile(tmpFile, payload, 'utf8');
-        await fsp.rename(tmpFile, DB_FILE);
-    }).catch((err) => {
-        console.error('Fehler beim Speichern in data/db.json:', err?.message || err);
-    });
+    writeChain = writeChain
+        .then(async () => {
+            if (hasSupabase) {
+                const { error } = await supabase
+                    .from(SUPABASE_TABLE)
+                    .upsert({
+                        id: SUPABASE_ROW_ID,
+                        data: storeCache,
+                        updated_at: new Date().toISOString()
+                    });
+                if (error) {
+                    console.error('Fehler beim Speichern in Supabase:', error.message);
+                    await writeLocalFallback();
+                }
+                return;
+            }
+            await writeLocalFallback();
+        })
+        .catch((err) => {
+            console.error('Fehler beim Speichern des Stores:', err?.message || err);
+        });
     return writeChain;
 }
 
@@ -152,14 +237,11 @@ async function generateGeminiWithResilience(payload, preferredModel = GEMINI_PRI
     const modelsToTry = preferredModel === GEMINI_FALLBACK_MODEL
         ? [GEMINI_FALLBACK_MODEL]
         : [preferredModel, GEMINI_FALLBACK_MODEL];
-
     let lastResult = null;
-
     for (const modelName of modelsToTry) {
         for (let attempt = 0; attempt <= 2; attempt++) {
             const result = await callGeminiModel(modelName, payload);
             lastResult = result;
-
             const is503 = result.statusCode === 503 || result.data?.error?.code === 503;
             if (!is503) {
                 return result;
@@ -169,29 +251,24 @@ async function generateGeminiWithResilience(payload, preferredModel = GEMINI_PRI
             }
         }
     }
-
     return lastResult;
 }
 
 // --- STUFENWEISE ZAHLEN-IDs (2 -> 3 -> 4 -> ...) ---
 function generateTieredNumberId(usedIdsSet, startDigits = 2, maxDigits = 10) {
     const used = usedIdsSet || new Set();
-
     for (let digits = startDigits; digits <= maxDigits; digits++) {
         const min = digits === 1 ? 0 : Math.pow(10, digits - 1);
         const max = Math.pow(10, digits) - 1;
         const totalAtLevel = max - min + 1;
-
         const usedAtLevel = new Set(
             [...used]
                 .filter((id) => /^\d+$/.test(String(id || '').trim()) && String(id).trim().length === digits)
                 .map((id) => Number(String(id).trim()))
         );
-
         if (usedAtLevel.size >= totalAtLevel) {
             continue;
         }
-
         if (usedAtLevel.size > totalAtLevel * 0.6) {
             for (let n = min; n <= max; n++) {
                 if (!usedAtLevel.has(n)) {
@@ -201,7 +278,6 @@ function generateTieredNumberId(usedIdsSet, startDigits = 2, maxDigits = 10) {
                 }
             }
         }
-
         for (let attempt = 0; attempt < 300; attempt++) {
             const num = crypto.randomInt(min, max + 1);
             const candidate = String(num);
@@ -210,7 +286,6 @@ function generateTieredNumberId(usedIdsSet, startDigits = 2, maxDigits = 10) {
                 return candidate;
             }
         }
-
         for (let n = min; n <= max; n++) {
             const candidate = String(n);
             if (!used.has(candidate)) {
@@ -219,7 +294,6 @@ function generateTieredNumberId(usedIdsSet, startDigits = 2, maxDigits = 10) {
             }
         }
     }
-
     let nextNum = Math.pow(10, maxDigits);
     while (used.has(String(nextNum))) nextNum++;
     const fallback = String(nextNum);
@@ -353,7 +427,6 @@ function getAcceptedFriendsForUser(username) {
             ]
         })
     );
-
     const names = [];
     const seen = new Set();
     for (const r of rows) {
@@ -373,7 +446,6 @@ function buildGroupPayload(groupDoc, viewerUsername) {
     for (const u of allUsers) {
         userMap.set(String(u.vorname).toLowerCase(), u);
     }
-
     const nickRows = viewerUsername
         ? storeCache.friendNicknames.filter((n) => exactCiRegex(viewerUsername).test(String(n.owner_user || '')))
         : [];
@@ -381,7 +453,6 @@ function buildGroupPayload(groupDoc, viewerUsername) {
     for (const n of nickRows) {
         nickMap.set(String(n.friend_user).toLowerCase(), n.nickname);
     }
-
     const memberNames = [...new Set((groupDoc.members || []).map((m) => String(m).trim()).filter(Boolean))];
     const membersDetailed = memberNames.map((mName) => {
         const uInfo = userMap.get(mName.toLowerCase());
@@ -395,7 +466,6 @@ function buildGroupPayload(groupDoc, viewerUsername) {
             isOwner: realName.toLowerCase() === String(groupDoc.owner_user || '').toLowerCase()
         };
     });
-
     return {
         id: groupDoc.id,
         name: groupDoc.name,
@@ -406,6 +476,55 @@ function buildGroupPayload(groupDoc, viewerUsername) {
         updated_at: groupDoc.updated_at
     };
 }
+
+// --- SPIELE: LIKES / DISLIKES / FAVORITEN ---
+function ensureGameReactionEntry(gameId) {
+    const key = String(gameId || '').trim();
+    if (!storeCache.gameReactions[key]) {
+        storeCache.gameReactions[key] = {
+            likes: 0,
+            dislikes: 0,
+            favorites: 0,
+            updated_at: new Date().toISOString()
+        };
+    }
+    return storeCache.gameReactions[key];
+}
+
+app.get('/api/games/reactions', (req, res) => {
+    try {
+        const reactions = storeCache.gameReactions || {};
+        res.json({ status: 'ok', reactions });
+    } catch (err) {
+        console.error('Game-Reactions Fehler:', err?.message || err);
+        res.status(500).json({ status: 'error', error: 'Fehler beim Laden der Reaktionen' });
+    }
+});
+
+app.post('/api/games/react', async (req, res) => {
+    try {
+        const gameId = String(req.body?.game_id || req.body?.gameId || '').trim();
+        const action = String(req.body?.action || '').trim().toLowerCase();
+        const deltaRaw = Number(req.body?.delta);
+        const delta = Number.isFinite(deltaRaw) && deltaRaw !== 0 ? (deltaRaw > 0 ? 1 : -1) : 1;
+
+        if (!gameId || !['like', 'dislike', 'favorite'].includes(action)) {
+            return res.status(400).json({ status: 'error', error: 'Ungültige game_id oder action' });
+        }
+
+        const entry = ensureGameReactionEntry(gameId);
+        if (action === 'like') entry.likes = Math.max(0, (Number(entry.likes) || 0) + delta);
+        if (action === 'dislike') entry.dislikes = Math.max(0, (Number(entry.dislikes) || 0) + delta);
+        if (action === 'favorite') entry.favorites = Math.max(0, (Number(entry.favorites) || 0) + delta);
+        entry.updated_at = new Date().toISOString();
+
+        await saveStore();
+        res.json({ status: 'ok', game_id: gameId, reaction: entry });
+    } catch (err) {
+        console.error('Game-React Fehler:', err?.message || err);
+        res.status(500).json({ status: 'error', error: 'Fehler beim Speichern der Reaktion' });
+    }
+});
 
 // 0. Registrierung
 app.post('/api/register', async (req, res) => {
@@ -574,7 +693,6 @@ app.post('/api/profile/update', async (req, res) => {
         const currentUserRow = findUserByName(currentUsername, true);
         const nextAvData = avatarData !== undefined ? avatarData : (currentUserRow?.avatar_data || null);
         const nextAvMime = avatarMime !== undefined ? avatarMime : (currentUserRow?.avatar_mime || null);
-
         if (isAdmin) {
             const idx = storeCache.portalUsers.findIndex(
                 (u) => currentUserRow && String(u.id) === String(currentUserRow.id)
@@ -622,7 +740,6 @@ app.post('/api/profile/update', async (req, res) => {
                 }
             });
         }
-
         if (!currentUserRow) {
             return res.json({ status: 'error', message: 'Nutzer nicht gefunden.' });
         }
@@ -723,19 +840,16 @@ app.post('/api/admin/action', async (req, res) => {
         if (!perm.allowed) {
             return res.status(403).json({ status: 'error', error: 'Kein Zugriff' });
         }
-
         const target = storeCache.portalUsers.find((u) => String(u.id) === String(id));
         if (!target) {
             return res.status(404).json({ status: 'error', error: 'Nutzer nicht gefunden' });
         }
-
         if (isPrimaryOwner(target)) {
             return res.status(403).json({
                 status: 'error',
                 error: 'Der Haupt-Admin kann nicht geändert oder gelöscht werden.'
             });
         }
-
         if (!perm.isOwner) {
             if (action === 'delete' || action === 'toggle_second_admin' || role !== undefined) {
                 return res.status(403).json({
@@ -747,7 +861,6 @@ app.post('/api/admin/action', async (req, res) => {
                 return res.status(400).json({ status: 'error', error: 'Ungültige Freigabe-Aktion.' });
             }
         }
-
         if (action === 'delete') {
             storeCache.portalUsers = storeCache.portalUsers.filter((u) => String(u.id) !== String(id));
         } else if (action === 'toggle_second_admin' && perm.isOwner) {
@@ -764,7 +877,6 @@ app.post('/api/admin/action', async (req, res) => {
                 target.role = 'user';
             }
         }
-
         if (perm.isOwner && role !== undefined) {
             const cleanRole = String(role || 'user').trim().toLowerCase();
             target.role = cleanRole === 'admin' ? 'admin' : 'user';
@@ -772,7 +884,6 @@ app.post('/api/admin/action', async (req, res) => {
                 target.status = 'aktiv';
             }
         }
-
         await saveStore();
         return res.json({
             success: true,
@@ -797,12 +908,10 @@ app.post('/api/admin/inspect/:username', (req, res) => {
             actorUsername: req.body?.actorUsername
         });
         if (!perm.allowed) return res.status(403).json({ error: 'Kein Zugriff' });
-
         const targetUser = decodeURIComponent(req.params.username).trim();
         const foundUser = findUserByName(targetUser, true);
         const realName = foundUser?.vorname || targetUser;
         const userRx = exactCiRegex(realName);
-
         const profile = foundUser
             ? {
                   id: foundUser.id,
@@ -816,7 +925,6 @@ app.post('/api/admin/inspect/:username', (req, res) => {
                   created_at: foundUser.created_at || null
               }
             : { vorname: targetUser };
-
         const dms = storeCache.directMessages
             .filter(
                 (m) =>
@@ -832,7 +940,6 @@ app.post('/api/admin/inspect/:username', (req, res) => {
                 content: m.content,
                 created_at: m.created_at
             }));
-
         const groupNameMap = new Map(storeCache.groupChats.map((g) => [g.id, g.name]));
         const groupMsgs = storeCache.groupMessages
             .filter((m) => userRx.test(String(m.sender_user || '')))
@@ -844,15 +951,12 @@ app.post('/api/admin/inspect/:username', (req, res) => {
                 content: m.content,
                 created_at: m.created_at
             }));
-
         const chats = [...dms, ...groupMsgs]
             .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
             .slice(0, 50);
-
         const sessions = storeCache.chatSessions
             .filter((s) => userRx.test(String(s.username || '')))
             .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
-
         const sessionIds = sessions.map((s) => s.id);
         const titleMap = new Map(sessions.map((s) => [s.id, s.title]));
         const messages = sessionIds.length
@@ -869,7 +973,6 @@ app.post('/api/admin/inspect/:username', (req, res) => {
                       created_at: m.created_at
                   }))
             : [];
-
         res.json({
             username: realName,
             profile,
@@ -929,7 +1032,6 @@ app.get('/api/support/threads/:username', (req, res) => {
         if (!isOwnerAdmin && !isSupportOrAdminUser(me)) {
             return res.json({ threads: [] });
         }
-
         const supportActors = getSupportActorSet();
         const allDms = storeCache.directMessages
             .filter((m) =>
@@ -942,24 +1044,20 @@ app.get('/api/support/threads/:username', (req, res) => {
                 })
             )
             .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
-
         const userMap = new Map();
         for (const u of users) {
             userMap.set(String(u.vorname).toLowerCase(), u);
         }
-
         const threadMap = new Map();
         for (const m of allDms) {
             const sLower = String(m.sender_user || '').trim().toLowerCase();
             const rLower = String(m.recipient_user || '').trim().toLowerCase();
             let customerName = '';
-
             if ((rLower === 'support' || rLower === ADMIN_NAME.toLowerCase()) && !supportActors.has(sLower)) {
                 customerName = String(m.sender_user || '').trim();
             } else if (sLower === 'support' && rLower !== 'support' && !supportActors.has(rLower)) {
                 customerName = String(m.recipient_user || '').trim();
             }
-
             if (!customerName) continue;
             const key = customerName.toLowerCase();
             const uInfo = userMap.get(key);
@@ -977,7 +1075,6 @@ app.get('/api/support/threads/:username', (req, res) => {
                 existing.lastTime = m.created_at;
             }
         }
-
         const threads = [...threadMap.values()].sort(
             (a, b) => new Date(b.lastTime || 0) - new Date(a.lastTime || 0)
         );
@@ -995,7 +1092,6 @@ app.post('/api/support/reply', async (req, res) => {
         const content = String(req.body?.content || '').trim();
         const imageData = req.body?.imageData || null;
         const imageMime = req.body?.imageMime || 'image/jpeg';
-
         const users = getAllUsers(true);
         const me = users.find((u) => String(u.vorname).toLowerCase() === actor.toLowerCase());
         const isOwnerAdmin = actor.toLowerCase() === ADMIN_NAME.toLowerCase();
@@ -1005,7 +1101,6 @@ app.post('/api/support/reply', async (req, res) => {
         if (!customerUser || (!content && !imageData)) {
             return res.json({ status: 'error', message: 'Nachricht oder Bild fehlt.' });
         }
-
         const now = new Date().toISOString();
         const created = {
             id: 'dm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -1020,7 +1115,6 @@ app.post('/api/support/reply', async (req, res) => {
         };
         storeCache.directMessages.push(created);
         await saveStore();
-
         res.json({
             status: 'ok',
             message: created
@@ -1035,7 +1129,6 @@ app.get('/api/friends/:username', (req, res) => {
     try {
         const username = decodeURIComponent(req.params.username).trim();
         if (!username) return res.json({ friends: [], incoming: [], outgoing: [] });
-
         const reqRows = storeCache.friendRequests
             .filter((r) =>
                 matchesQuery(r, {
@@ -1046,17 +1139,14 @@ app.get('/api/friends/:username', (req, res) => {
                 })
             )
             .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
-
         const nickRows = storeCache.friendNicknames.filter((n) =>
             exactCiRegex(username).test(String(n.owner_user || ''))
         );
         const nickMap = new Map();
         for (const n of nickRows) nickMap.set(String(n.friend_user).toLowerCase(), n.nickname);
-
         const allUsers = getAllUsers(true);
         const userMap = new Map();
         for (const u of allUsers) userMap.set(String(u.vorname).toLowerCase(), u);
-
         const friends = [];
         const incoming = [];
         const outgoing = [];
@@ -1416,7 +1506,6 @@ app.get('/api/groups/:username', (req, res) => {
         const docs = storeCache.groupChats
             .filter((g) => Array.isArray(g.members) && g.members.some((m) => userRx.test(String(m || ''))))
             .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
-
         const groups = docs.map((d) => buildGroupPayload(d, username));
         res.json({ groups });
     } catch (err) {
@@ -1433,10 +1522,8 @@ app.post('/api/groups/create', async (req, res) => {
         if (!creator || !name) {
             return res.json({ status: 'error', message: 'Bitte einen Gruppennamen eingeben.' });
         }
-
         const myFriends = getAcceptedFriendsForUser(creator);
         const friendSet = new Set(myFriends.map((f) => f.toLowerCase()));
-
         const validMembers = [creator];
         const seen = new Set([creator.toLowerCase()]);
         for (const rawM of invited) {
@@ -1448,7 +1535,6 @@ app.post('/api/groups/create', async (req, res) => {
                 validMembers.push(exactFriendName);
             }
         }
-
         const now = new Date().toISOString();
         const created = {
             id: 'grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -1476,16 +1562,13 @@ app.post('/api/groups/:groupId/add-members', async (req, res) => {
         const toAdd = Array.isArray(req.body?.members) ? req.body.members : [];
         const group = storeCache.groupChats.find((g) => g.id === groupId);
         if (!group) return res.json({ status: 'error', message: 'Gruppe nicht gefunden.' });
-
         const isMember = (group.members || []).some((m) => String(m).toLowerCase() === actor.toLowerCase());
         if (!isMember) {
             return res.json({ status: 'error', message: 'Du bist kein Mitglied dieser Gruppe.' });
         }
-
         const actorFriends = getAcceptedFriendsForUser(actor);
         const friendSet = new Set(actorFriends.map((f) => f.toLowerCase()));
         const existingSet = new Set((group.members || []).map((m) => String(m).toLowerCase()));
-
         let addedCount = 0;
         for (const rawM of toAdd) {
             const cleanM = String(rawM || '').trim();
@@ -1497,12 +1580,10 @@ app.post('/api/groups/:groupId/add-members', async (req, res) => {
                 addedCount++;
             }
         }
-
         if (addedCount > 0) {
             group.updated_at = new Date().toISOString();
             await saveStore();
         }
-
         res.json({ status: 'ok', group: buildGroupPayload(group, actor) });
     } catch (err) {
         console.error('Mitglieder hinzufügen Fehler:', err?.message || err);
@@ -1517,13 +1598,11 @@ app.post('/api/groups/:groupId/settings', async (req, res) => {
         const nextName = req.body?.name !== undefined ? String(req.body.name || '').trim() : undefined;
         const avatarData = req.body?.avatarData !== undefined ? req.body.avatarData : undefined;
         const avatarMime = req.body?.avatarMime !== undefined ? req.body.avatarMime : undefined;
-
         const group = storeCache.groupChats.find((g) => g.id === groupId);
         if (!group) return res.json({ status: 'error', message: 'Gruppe nicht gefunden.' });
         if (String(group.owner_user).toLowerCase() !== actor.toLowerCase()) {
             return res.json({ status: 'error', message: 'Nur der Gruppenersteller darf Name und Bild ändern.' });
         }
-
         if (nextName !== undefined) {
             if (!nextName) return res.json({ status: 'error', message: 'Gruppenname darf nicht leer sein.' });
             group.name = nextName;
@@ -1534,7 +1613,6 @@ app.post('/api/groups/:groupId/settings', async (req, res) => {
         }
         group.updated_at = new Date().toISOString();
         await saveStore();
-
         res.json({ status: 'ok', group: buildGroupPayload(group, actor) });
     } catch (err) {
         console.error('Gruppen-Einstellungen Fehler:', err?.message || err);
@@ -1547,7 +1625,6 @@ app.post('/api/groups/:groupId/kick', async (req, res) => {
         const { groupId } = req.params;
         const actor = String(req.body?.username || '').trim();
         const targetMember = String(req.body?.targetUsername || '').trim();
-
         const group = storeCache.groupChats.find((g) => g.id === groupId);
         if (!group) return res.json({ status: 'error', message: 'Gruppe nicht gefunden.' });
         if (String(group.owner_user).toLowerCase() !== actor.toLowerCase()) {
@@ -1556,13 +1633,11 @@ app.post('/api/groups/:groupId/kick', async (req, res) => {
         if (String(group.owner_user).toLowerCase() === targetMember.toLowerCase()) {
             return res.json({ status: 'error', message: 'Der Ersteller kann sich nicht selbst entfernen.' });
         }
-
         group.members = (group.members || []).filter(
             (m) => String(m).toLowerCase() !== targetMember.toLowerCase()
         );
         group.updated_at = new Date().toISOString();
         await saveStore();
-
         res.json({ status: 'ok', group: buildGroupPayload(group, actor) });
     } catch (err) {
         console.error('Mitglied entfernen Fehler:', err?.message || err);
@@ -1574,7 +1649,6 @@ app.delete('/api/groups/:groupId', async (req, res) => {
     try {
         const { groupId } = req.params;
         const actor = String(req.query?.username || req.body?.username || '').trim();
-
         const group = storeCache.groupChats.find((g) => g.id === groupId);
         if (!group) {
             return res.json({ status: 'error', message: 'Gruppe nicht gefunden.' });
@@ -1582,11 +1656,9 @@ app.delete('/api/groups/:groupId', async (req, res) => {
         if (String(group.owner_user || '').toLowerCase() !== actor.toLowerCase()) {
             return res.json({ status: 'error', message: 'Nur der Ersteller kann die Gruppe löschen.' });
         }
-
         storeCache.groupMessages = storeCache.groupMessages.filter((m) => m.group_id !== groupId);
         storeCache.groupChats = storeCache.groupChats.filter((g) => g.id !== groupId);
         await saveStore();
-
         res.json({ status: 'ok' });
     } catch (err) {
         console.error('Gruppe löschen Fehler:', err?.message || err);
@@ -1614,18 +1686,15 @@ app.post('/api/groups/:groupId/send', async (req, res) => {
         const content = String(req.body?.content || '').trim();
         const imageData = req.body?.imageData || null;
         const imageMime = req.body?.imageMime || 'image/jpeg';
-
         if (!senderUser || (!content && !imageData)) {
             return res.json({ status: 'error', message: 'Nachricht oder Bild fehlt.' });
         }
-
         const group = storeCache.groupChats.find((g) => g.id === groupId);
         if (!group) return res.json({ status: 'error', message: 'Gruppe nicht gefunden.' });
         const isMember = (group.members || []).some((m) => String(m).toLowerCase() === senderUser.toLowerCase());
         if (!isMember) {
             return res.json({ status: 'error', message: 'Du bist nicht mehr in dieser Gruppe.' });
         }
-
         const now = new Date().toISOString();
         const created = {
             id: 'gmsg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -1641,7 +1710,6 @@ app.post('/api/groups/:groupId/send', async (req, res) => {
         storeCache.groupMessages.push(created);
         group.updated_at = now;
         await saveStore();
-
         res.json({
             status: 'ok',
             message: created
@@ -1658,7 +1726,6 @@ app.patch('/api/groups/:groupId/messages/:msgId', async (req, res) => {
         const senderUser = String(req.body?.senderUser || '').trim();
         const content = String(req.body?.content || '').trim();
         if (!content) return res.json({ status: 'error' });
-
         const msg = storeCache.groupMessages.find(
             (m) => m.id === msgId && m.group_id === groupId && exactCiRegex(senderUser).test(String(m.sender_user || ''))
         );
@@ -1816,7 +1883,6 @@ app.patch('/api/chats/:sessionId/messages/:msgId', async (req, res) => {
         const msg = storeCache.chatMessages.find((m) => m.id === msgId && m.session_id === sessionId);
         if (!msg) return res.json({ ok: false });
         msg.content = nextContent;
-
         if (regenerate && msg.role === 'user' && API_KEY) {
             storeCache.chatMessages = storeCache.chatMessages.filter(
                 (m) => !(m.session_id === sessionId && new Date(m.created_at) > new Date(msg.created_at))
@@ -1825,7 +1891,6 @@ app.patch('/api/chats/:sessionId/messages/:msgId', async (req, res) => {
                 .filter((m) => m.session_id === sessionId)
                 .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0))
                 .slice(-20);
-
             const contents = historyRows.map((row) => {
                 const parts = [];
                 if (row.content) parts.push({ text: row.content });
@@ -1839,7 +1904,6 @@ app.patch('/api/chats/:sessionId/messages/:msgId', async (req, res) => {
                 }
                 return { role: row.role === 'ai' ? 'model' : 'user', parts };
             });
-
             const wantsSources = /\b(quelle|quellen|source|sources|link|links|beleg|nachweis)\b/i.test(nextContent);
             const bodyPayload = {
                 systemInstruction: {
@@ -1864,7 +1928,6 @@ app.patch('/api/chats/:sessionId/messages/:msgId', async (req, res) => {
             const sess = storeCache.chatSessions.find((s) => s.id === sessionId);
             if (sess) sess.updated_at = new Date().toISOString();
         }
-
         await saveStore();
         return res.json({ ok: true });
     } catch (err) {
@@ -1910,14 +1973,12 @@ app.post('/api/ki', async (req, res) => {
                 imageBase64 ? `[Bild] ${userPromptText}` : userPromptText
             );
         }
-
         let contents = [];
         if (sessionId) {
             const historyRows = storeCache.chatMessages
                 .filter((m) => m.session_id === sessionId)
                 .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0))
                 .slice(-20);
-
             contents = historyRows.map((row) => {
                 const geminiRole = row.role === 'ai' ? 'model' : 'user';
                 const parts = [];
@@ -1948,7 +2009,6 @@ app.post('/api/ki', async (req, res) => {
             }
             contents = [{ role: 'user', parts }];
         }
-
         const wantsSources = /\b(quelle|quellen|source|sources|link|links|beleg|nachweis)\b/i.test(userPromptText);
         const geminiBody = {
             systemInstruction: {
@@ -2002,6 +2062,7 @@ ensureStore()
     .catch((err) => console.error('Data-Store Init-Fehler:', err))
     .finally(() => {
         app.listen(PORT, () => {
-            console.log(`Portal läuft auf http://localhost:${PORT} (Speicher: data/db.json)`);
+            const mode = hasSupabase ? `Supabase (${SUPABASE_TABLE})` : 'data/db.json';
+            console.log(`Portal läuft auf http://localhost:${PORT} (Speicher: ${mode})`);
         });
     });
