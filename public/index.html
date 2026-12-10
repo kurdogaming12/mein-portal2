@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- KaTeX & Markdown -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --bg-dark: #09090b;
+            --card-bg: rgba(20, 20, 27, 0.85);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --accent: #ff1e38;
+            --accent-glow: rgba(255, 30, 56, 0.45);
+            --cyan: #00f0ff;
+            --text-main: #f4f4f6;
+            --text-muted: #9ca3af;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        body {
+            background-color: var(--bg-dark);
+            background-image:
+                radial-gradient(circle at 15% 15%, rgba(255, 30, 56, 0.14), transparent 40%),
+                radial-gradient(circle at 85% 85%, rgba(0, 240, 255, 0.08), transparent 40%),
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 35px 35px, 35px 35px;
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .center-screen {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .glass-box {
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border-color);
+            border-top: 2px solid var(--accent);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 30px rgba(255, 30, 56, 0.12);
+            border-radius: 16px;
+            padding: 36px 30px;
+            width: 100%;
+            max-width: 410px;
+            text-align: center;
+            animation: fadeIn 0.4s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .glass-box h2 {
+            font-size: 26px;
+            margin-bottom: 8px;
+            letter-spacing: -0.5px;
+        }
+        .glass-box p {
+            color: var(--text-muted);
+            font-size: 14px;
+            margin-bottom: 24px;
+        }
+        .input-group {
+            margin-bottom: 14px;
+            text-align: left;
+        }
+        .input-group label {
+            display: block;
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+        input {
+            width: 100%;
+            padding: 13px 16px;
+            background: rgba(10, 10, 14, 0.9);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            color: white;
+            font-size: 15px;
+            outline: none;
+            transition: border 0.2s, box-shadow 0.2s;
+            color-scheme: dark;
+        }
+        input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 12px var(--accent-glow);
+        }
+        .btn-primary {
+            width: 100%;
+            padding: 13px;
+            background: linear-gradient(135deg, #ff1e38, #c8001d);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 6px;
+            transition: transform 0.15s, box-shadow 0.2s;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px var(--accent-glow);
+        }
+        .auth-switch-row {
+            margin-top: 18px;
+            padding-top: 14px;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 14px;
+            color: var(--text-muted);
+        }
+        .link-btn {
+            background: none;
+            border: none;
+            color: var(--cyan);
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: underline;
+            padding: 0;
+        }
+        .link-btn:hover {
+            color: #ffffff;
+        }
+        .error-msg {
+            color: #ff4d63;
+            font-size: 13px;
+            margin-top: 12px;
+            min-height: 18px;
+        }
+        .pulse-dot {
+            width: 16px;
+            height: 16px;
+            background: var(--accent);
+            border-radius: 50%;
+            margin: 0 auto 18px;
+            box-shadow: 0 0 0 0 var(--accent-glow);
+            animation: pulse 1.8s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 30, 56, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 16px rgba(255, 30, 56, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 30, 56, 0); }
+        }
+        header {
+            background: rgba(15, 15, 20, 0.85);
+            backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--border-color);
+            padding: 14px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .profile-trigger {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-color);
+            border-radius: 999px;
+            padding: 5px 14px 5px 6px;
+            color: var(--text-main);
+            font-weight: 600;
+            font-size: 15px;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+        }
+        .profile-trigger:hover {
+            border-color: var(--accent);
+            background: rgba(255, 30, 56, 0.12);
+        }
+        .header-avatar-box {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            overflow: hidden;
+            flex-shrink: 0;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .header-avatar-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .nav-tabs {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .tab-btn {
+            position: relative;
+            background: transparent;
+            color: var(--text-muted);
+            border: 1px solid transparent;
+            padding: 9px 18px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .tab-btn:hover {
+            color: white;
+            background: rgba(255, 255, 255, 0.05);
+        }
+        .tab-btn.active {
+            color: white;
+            background: rgba(255, 30, 56, 0.15);
+            border-color: var(--accent);
+            box-shadow: 0 0 15px rgba(255, 30, 56, 0.2);
+        }
+        .notif-badge {
+            position: absolute;
+            top: -6px;
+            right: -6px;
+            min-width: 19px;
+            height: 19px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: #ff1e38;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 10px rgba(255, 30, 56, 0.75);
+        }
+        .logout-btn {
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-muted);
+            border: 1px solid var(--border-color);
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: 0.2s;
+        }
+        .logout-btn:hover {
+            color: white;
+            border-color: var(--accent);
+        }
+        .admin-wipe-btn {
+            background: #ef4444;
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            padding: 10px 16px;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            box-shadow: 0 0 16px rgba(239, 68, 68, 0.35);
+            transition: transform 0.15s, opacity 0.15s;
+        }
+        .admin-wipe-btn:hover {
+            opacity: 0.92;
+            transform: translateY(-1px);
+        }
+        .attach-btn {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            border-radius: 10px;
+            padding: 0 13px;
+            font-size: 18px;
+            cursor: pointer;
+        }
+        .attach-btn:hover {
+            border-color: var(--cyan);
+        }
+        .chat-img-preview {
+            max-width: 240px;
+            max-height: 180px;
+            border-radius: 10px;
+            margin-top: 8px;
+            display: block;
+        }
+        .profile-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 5, 10, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 300;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .profile-modal-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-top: 2px solid var(--cyan);
+            border-radius: 16px;
+            padding: 24px;
+            width: 100%;
+            max-width: 430px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+        }
+        .profile-top-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        .profile-big-avatar {
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+            overflow: hidden;
+            border: 2px solid var(--cyan);
+            flex-shrink: 0;
+        }
+        .profile-big-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .id-pill {
+            display: inline-block;
+            margin-top: 4px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(0, 240, 255, 0.14);
+            border: 1px solid rgba(0, 240, 255, 0.35);
+            color: var(--cyan);
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .avatar-btns {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .btn-secondary-mini {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 7px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-secondary-mini:hover {
+            border-color: var(--cyan);
+        }
+        main {
+            flex: 1;
+            max-width: 1120px;
+            width: 100%;
+            margin: 26px auto;
+            padding: 0 20px;
+        }
+        .section {
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+        .section.active {
+            display: block;
+        }
+        #sec-ki .katex-display {
+            margin: 10px 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+        .user-row {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 14px 20px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .badge {
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .badge.wartend { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+        .badge.aktiv { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+        .badge.abgelehnt { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+        .admin-actions button {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            margin-left: 6px;
+        }
+        .btn-see { background: rgba(0, 240, 255, 0.16); color: var(--cyan); border: 1px solid rgba(0, 240, 255, 0.4) !important; }
+        .btn-ok { background: #10b981; color: #052e16; }
+        .btn-no { background: #ef4444; color: white; }
+        .inspect-panel {
+            background: var(--card-bg);
+            border: 1px solid var(--accent);
+            border-radius: 16px;
+            padding: 20px;
+            margin-top: 18px;
+        }
+        .cv-card {
+            background: linear-gradient(135deg, rgba(255, 30, 56, 0.1), rgba(0, 240, 255, 0.06));
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 14px;
+            padding: 16px 18px;
+            margin-bottom: 16px;
+        }
+        .cv-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .cv-name {
+            font-size: 17px;
+            font-weight: 700;
+        }
+        .cv-sub {
+            font-size: 12px;
+            color: var(--cyan);
+        }
+        .cv-fields {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 10px;
+        }
+        .cv-field {
+            background: rgba(10, 10, 16, 0.85);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .cv-field span {
+            display: block;
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 3px;
+        }
+        .cv-field b {
+            font-size: 14px;
+            color: #ffffff;
+        }
+        .inspect-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .inspect-card {
+            background: rgba(12, 12, 18, 0.9);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 14px;
+            max-height: 320px;
+            overflow-y: auto;
+        }
+        .inspect-item {
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 13px;
+        }
+        .inspect-item:last-child {
+            border-bottom: none;
+        }
+        .inspect-time {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        .hidden { display: none !important; }
+        @media (max-width: 760px) {
+            .inspect-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="view-login" class="center-screen">
+        <div class="glass-box">
+            <h2>Login</h2>
+            <p>Melde dich mit deinem Vornamen und Passwort an.</p>
+            <div class="input-group">
+                <input type="text" id="login-name" placeholder="Vorname" onkeydown="if(event.key==='Enter') sendAuth()">
+            </div>
+            <div class="input-group">
+                <input type="password" id="login-pass" placeholder="Passwort" onkeydown="if(event.key==='Enter') sendAuth()">
+            </div>
+            <button type="button" class="btn-primary" onclick="sendAuth()">Einloggen</button>
+            <div id="login-error" class="error-msg"></div>
+            <div class="auth-switch-row">
+                <span>Konto erstellen</span>
+                <button type="button" class="link-btn" onclick="showView('view-register')">Registrierung</button>
+            </div>
+        </div>
+    </div>
+    <div id="view-register" class="center-screen hidden">
+        <div class="glass-box">
+            <h2>Registrierung</h2>
+            <p>Erstelle deinen Account mit deinen Daten.</p>
+            <div class="input-group">
+                <label for="reg-name">Vorname</label>
+                <input type="text" id="reg-name" placeholder="Dein Vorname">
+            </div>
+            <div class="input-group">
+                <label for="reg-pass">Passwort</label>
+                <input type="password" id="reg-pass" placeholder="Passwort wählen">
+            </div>
+            <div class="input-group">
+                <label for="reg-birth">Geburtsdatum</label>
+                <input type="date" id="reg-birth">
+            </div>
+            <div class="input-group">
+                <label for="reg-class">Klasse</label>
+                <input type="text" id="reg-class" placeholder="z. B. 10A" onkeydown="if(event.key==='Enter') sendRegister()">
+            </div>
+            <button type="button" class="btn-primary" onclick="sendRegister()">Registrieren</button>
+            <div id="register-error" class="error-msg"></div>
+            <div class="auth-switch-row">
+                <span>Schon ein Konto?</span>
+                <button type="button" class="link-btn" onclick="showView('view-login')">Zum Login</button>
+            </div>
+        </div>
+    </div>
+    <div id="view-wait" class="center-screen hidden">
+        <div class="glass-box">
+            <div class="pulse-dot"></div>
+            <h2>Anfrage gesendet</h2>
+            <p>Hallo <b id="wait-name"></b>, dein Account wartet noch auf die Freigabe durch den Besitzer. Diese Seite prüft automatisch, sobald du akzeptiert wurdest.</p>
+            <button type="button" class="logout-btn" onclick="zurueckZumLogin()">Zurück</button>
+        </div>
+    </div>
+    <div id="view-app" class="hidden">
+        <header>
+            <button type="button" class="profile-trigger" title="Profil & Avatar bearbeiten" onclick="openProfileModal()">
+                <span class="header-avatar-box" id="header-avatar"></span>
+                <span id="header-username">Nutzer</span>
+            </button>
+            <div class="nav-tabs">
+                <button type="button" class="tab-btn active" id="tab-ki" onclick="switchTab('ki')">KI</button>
+                <button type="button" class="tab-btn" id="tab-spiele" onclick="switchTab('spiele')">Spiele</button>
+                <button type="button" class="tab-btn" id="tab-freunde" onclick="switchTab('freunde')">Freunde &amp; Chat</button>
+                <button type="button" class="tab-btn hidden" id="tab-admin" onclick="switchTab('admin')">
+                    Freigaben <span id="admin-pending-badge" class="notif-badge hidden">0</span>
+                </button>
+            </div>
+            <button type="button" class="logout-btn" onclick="logout()">Abmelden</button>
+        </header>
+        <main>
+            <div id="sec-ki" class="section active"></div>
+            <div id="sec-spiele" class="section"></div>
+            <div id="sec-freunde" class="section"></div>
+            <div id="sec-admin" class="section">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+                    <h2 style="margin:0;">Nutzer-Anfragen, CV &amp; Aktivitäten</h2>
+                    <button type="button" id="admin-wipe-all-btn" class="admin-wipe-btn" onclick="adminWipeAllData()">
+                        Alles löschen
+                    </button>
+                </div>
+                <div id="admin-user-list"></div>
+                <div id="admin-inspect-panel" class="inspect-panel hidden"></div>
+            </div>
+        </main>
+    </div>
+    <div id="profile-modal" class="profile-modal-backdrop hidden">
+        <div class="profile-modal-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                <h3>Mein Profil</h3>
+                <button type="button" class="logout-btn" onclick="closeProfileModal()">Schließen</button>
+            </div>
+            <div class="profile-top-row">
+                <div class="profile-big-avatar" id="modal-avatar-preview"></div>
+                <div>
+                    <div id="modal-profile-title" style="font-size:17px; font-weight:700;">Nutzer</div>
+                    <span class="id-pill">ID: <b id="modal-user-id">–</b></span>
+                </div>
+            </div>
+            <div class="avatar-btns">
+                <input type="file" id="avatar-file-input" accept="image/*" class="hidden" onchange="handleAvatarUpload(event)">
+                <button type="button" class="btn-secondary-mini" onclick="document.getElementById('avatar-file-input').click()">Bild ändern</button>
+                <button type="button" class="btn-secondary-mini" onclick="resetAvatarToLetter()">Anfangsbuchstabe nutzen</button>
+            </div>
+            <div class="input-group">
+                <label for="prof-name">Vorname</label>
+                <input type="text" id="prof-name" placeholder="Vorname">
+            </div>
+            <div class="input-group">
+                <label for="prof-birth">Geburtsdatum</label>
+                <input type="date" id="prof-birth">
+            </div>
+            <div class="input-group">
+                <label for="prof-class">Klasse</label>
+                <input type="text" id="prof-class" placeholder="Klasse">
+            </div>
+            <button type="button" class="btn-primary" onclick="saveProfile()">Änderungen speichern</button>
+            <div id="profile-msg" class="error-msg"></div>
+        </div>
+    </div>
+    <script src="/ki/ki.js"></script>
+    <script src="/admin/admin.js"></script>
+    <script src="/spiele/spiele.js"></script>
+    <script src="/freunde/freunde.js"></script>
+    <script src="/games.js"></script>
+    <script>
+        let currentUser = null;
+        let currentProfile = {
+            id: '',
+            vorname: '',
+            geburtsdatum: '',
+            klasse: '',
+            avatar_data: null,
+            avatar_mime: null
+        };
+        let draftAvatarData = null;
+        let draftAvatarMime = null;
+        let waitInterval = null;
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, (m) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[m]));
+        }
+
+        // Wandelt Formeln ($...$, $$...$$) im KI-Bereich automatisch in KaTeX um
+        function renderKiMath(rootEl = document.getElementById('sec-ki')) {
+            if (!rootEl) return;
+            const run = () => {
+                if (typeof renderMathInElement === 'function') {
+                    renderMathInElement(rootEl, {
+                        delimiters: [
+                            { left: '$$', right: '$$', display: true },
+                            { left: '$', right: '$', display: false },
+                            { left: '\\[', right: '\\]', display: true },
+                            { left: '\\(', right: '\\)', display: false }
+                        ],
+                        throwOnError: false
+                    });
+                }
+            };
+            if (typeof renderMathInElement === 'function') {
+                run();
+            } else {
+                window.addEventListener('load', run, { once: true });
+            }
+        }
+        window.renderKiMath = renderKiMath;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            try { window.PortalKI?.mount('sec-ki'); } catch (e) { console.error(e); }
+            try { window.PortalSpiele?.mount('sec-spiele'); } catch (e) { console.error(e); }
+            try { window.PortalFreunde?.mount('sec-freunde'); } catch (e) { console.error(e); }
+
+            const kiSec = document.getElementById('sec-ki');
+            if (kiSec) {
+                const obs = new MutationObserver(() => {
+                    renderKiMath(kiSec);
+                });
+                obs.observe(kiSec, { childList: true, subtree: true });
+                renderKiMath(kiSec);
+            }
+        });
+
+        function createLetterAvatarDataUrl(name) {
+            const letter = String(name || '?').trim().charAt(0).toUpperCase() || '?';
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+                <defs>
+                    <linearGradient id="av" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#ff1e38"/>
+                        <stop offset="100%" stop-color="#7f0012"/>
+                    </linearGradient>
+                </defs>
+                <rect width="120" height="120" rx="60" fill="url(#av)"/>
+                <text x="60" y="76" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="54" font-weight="700">${escapeHtml(letter)}</text>
+            </svg>`;
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+
+        function getAvatarSrc(name, avData, avMime) {
+            if (avData) {
+                return `data:${avMime || 'image/jpeg'};base64,${avData}`;
+            }
+            return createLetterAvatarDataUrl(name);
+        }
+
+        function renderHeaderUser() {
+            document.getElementById('header-username').textContent = currentProfile.vorname || currentUser || 'Nutzer';
+            const avBox = document.getElementById('header-avatar');
+            if (avBox) {
+                const src = getAvatarSrc(
+                    currentProfile.vorname || currentUser,
+                    currentProfile.avatar_data,
+                    currentProfile.avatar_mime
+                );
+                avBox.innerHTML = `<img src="${src}" alt="Avatar">`;
+            }
+        }
+
+        function renderModalAvatarPreview() {
+            const nameForLetter = document.getElementById('prof-name')?.value.trim() || currentProfile.vorname || currentUser;
+            const box = document.getElementById('modal-avatar-preview');
+            if (!box) return;
+            const src = getAvatarSrc(nameForLetter, draftAvatarData, draftAvatarMime);
+            box.innerHTML = `<img src="${src}" alt="Avatar Vorschau">`;
+        }
+
+        async function openProfileModal() {
+            if (!currentUser) return;
+            document.getElementById('profile-msg').textContent = '';
+            try {
+                const res = await fetch(`/api/profile/${encodeURIComponent(currentUser)}`);
+                const data = await res.json();
+                if (data.profile) {
+                    currentProfile = { ...currentProfile, ...data.profile };
+                }
+            } catch (_) {}
+            draftAvatarData = currentProfile.avatar_data || null;
+            draftAvatarMime = currentProfile.avatar_mime || null;
+            document.getElementById('modal-profile-title').textContent = currentProfile.vorname || currentUser;
+            document.getElementById('modal-user-id').textContent = currentProfile.id || '–';
+            document.getElementById('prof-name').value = currentProfile.vorname || currentUser;
+            document.getElementById('prof-birth').value = currentProfile.geburtsdatum || '';
+            document.getElementById('prof-class').value = currentProfile.klasse || '';
+            document.getElementById('prof-name').oninput = () => {
+                document.getElementById('modal-profile-title').textContent =
+                    document.getElementById('prof-name').value.trim() || 'Nutzer';
+                renderModalAvatarPreview();
+            };
+            renderModalAvatarPreview();
+            document.getElementById('profile-modal').classList.remove('hidden');
+        }
+
+        function closeProfileModal() {
+            document.getElementById('profile-modal').classList.add('hidden');
+        }
+
+        function handleAvatarUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const mime = file.type || 'image/jpeg';
+            const reader = new FileReader();
+            reader.onload = () => {
+                const resStr = String(reader.result || '');
+                draftAvatarData = resStr.split(',')[1] || null;
+                draftAvatarMime = mime;
+                renderModalAvatarPreview();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function resetAvatarToLetter() {
+            draftAvatarData = null;
+            draftAvatarMime = null;
+            const fileInput = document.getElementById('avatar-file-input');
+            if (fileInput) fileInput.value = '';
+            renderModalAvatarPreview();
+        }
+
+        async function saveProfile() {
+            const msgEl = document.getElementById('profile-msg');
+            msgEl.textContent = '';
+            const neuerVorname = document.getElementById('prof-name').value.trim();
+            const geburtsdatum = document.getElementById('prof-birth').value;
+            const klasse = document.getElementById('prof-class').value.trim();
+            if (!neuerVorname) {
+                msgEl.textContent = 'Bitte einen Vornamen eingeben.';
+                return;
+            }
+            try {
+                const res = await fetch('/api/profile/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        currentUsername: currentUser,
+                        vorname: neuerVorname,
+                        geburtsdatum,
+                        klasse,
+                        avatarData: draftAvatarData,
+                        avatarMime: draftAvatarMime
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'error') {
+                    msgEl.textContent = data.message;
+                    return;
+                }
+                if (data.status === 'ok' && data.profile) {
+                    currentProfile = data.profile;
+                    currentUser = data.profile.vorname;
+                    renderHeaderUser();
+                    closeProfileModal();
+                }
+            } catch (err) {
+                msgEl.textContent = 'Verbindungsfehler beim Speichern.';
+            }
+        }
+
+        async function recordUserActivity({ type = 'action', tab = null, detail = '' }) {
+            if (!currentUser || !detail) return;
+            try {
+                await fetch('/api/activity', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: currentUser,
+                        type,
+                        tab,
+                        detail
+                    })
+                });
+            } catch (_) {}
+        }
+        window.recordUserActivity = recordUserActivity;
+
+        async function sendAuth() {
+            const vorname = document.getElementById('login-name').value.trim();
+            const passwort = document.getElementById('login-pass').value;
+            const errBox = document.getElementById('login-error');
+            errBox.textContent = '';
+            try {
+                const res = await fetch('/api/auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ vorname, passwort })
+                });
+                const data = await res.json();
+                if (data.status === 'error') {
+                    errBox.textContent = data.message;
+                    return;
+                }
+                if (data.status === 'wartend') {
+                    document.getElementById('wait-name').textContent = data.vorname;
+                    showView('view-wait');
+                    startWaitPolling(data.vorname, passwort);
+                    return;
+                }
+                if (data.status === 'ok') {
+                    await enterPortal(data, passwort);
+                }
+            } catch (err) {
+                errBox.textContent = 'Server nicht erreichbar. Läuft server.js?';
+            }
+        }
+
+        async function sendRegister() {
+            const vorname = document.getElementById('reg-name').value.trim();
+            const passwort = document.getElementById('reg-pass').value;
+            const geburtsdatum = document.getElementById('reg-birth').value;
+            const klasse = document.getElementById('reg-class').value.trim();
+            const errBox = document.getElementById('register-error');
+            errBox.textContent = '';
+            try {
+                const res = await fetch('/api/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ vorname, passwort, geburtsdatum, klasse })
+                });
+                const data = await res.json();
+                if (data.status === 'error') {
+                    errBox.textContent = data.message;
+                    return;
+                }
+                if (data.status === 'wartend') {
+                    document.getElementById('wait-name').textContent = data.vorname;
+                    showView('view-wait');
+                    startWaitPolling(data.vorname, passwort);
+                }
+            } catch (err) {
+                errBox.textContent = 'Server nicht erreichbar. Läuft server.js?';
+            }
+        }
+
+        function startWaitPolling(vorname, passwort) {
+            clearInterval(waitInterval);
+            waitInterval = setInterval(async () => {
+                try {
+                    const res = await fetch(`/api/status/${encodeURIComponent(vorname)}`);
+                    const data = await res.json();
+                    if (data.status === 'aktiv') {
+                        clearInterval(waitInterval);
+                        const authRes = await fetch('/api/auth', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ vorname, passwort })
+                        });
+                        const authData = await authRes.json();
+                        if (authData.status === 'ok') {
+                            await enterPortal(authData, passwort);
+                        }
+                    } else if (data.status === 'abgelehnt') {
+                        clearInterval(waitInterval);
+                        zurueckZumLogin();
+                        document.getElementById('login-error').textContent = 'Deine Anfrage wurde abgelehnt.';
+                    }
+                } catch (_) {}
+            }, 3000);
+        }
+
+        async function enterPortal(authData, passwort) {
+            const vorname = authData.vorname;
+            const role = authData.role;
+            currentUser = vorname;
+            currentProfile = {
+                id: authData.id || '',
+                vorname,
+                geburtsdatum: authData.geburtsdatum || '',
+                klasse: authData.klasse || '',
+                avatar_data: authData.avatar_data || null,
+                avatar_mime: authData.avatar_mime || null
+            };
+            renderHeaderUser();
+            showView('view-app');
+            if (role === 'admin') {
+                window.PortalAdmin?.setAdminPass(passwort);
+                document.getElementById('tab-admin').classList.remove('hidden');
+                window.PortalAdmin?.loadUsers(true);
+                window.PortalAdmin?.startLiveSync?.();
+            } else {
+                window.PortalAdmin?.setAdminPass(null);
+                document.getElementById('tab-admin').classList.add('hidden');
+            }
+            try {
+                await window.PortalKI?.init(vorname);
+            } catch (e) {
+                console.error(e);
+            }
+            try {
+                await window.PortalFreunde?.init(vorname, role === 'admin');
+            } catch (e) {
+                console.error(e);
+            }
+            renderKiMath();
+        }
+
+        function zurueckZumLogin() {
+            clearInterval(waitInterval);
+            showView('view-login');
+        }
+
+        function logout() {
+            recordUserActivity({ type: 'logout', tab: null, detail: 'Abgemeldet' });
+            currentUser = null;
+            currentProfile = { id: '', vorname: '', geburtsdatum: '', klasse: '', avatar_data: null, avatar_mime: null };
+            closeProfileModal();
+            window.PortalAdmin?.stopLiveSync?.();
+            window.PortalAdmin?.setAdminPass(null);
+            window.PortalKI?.reset();
+            window.PortalFreunde?.reset();
+            document.getElementById('login-pass').value = '';
+            showView('view-login');
+        }
+
+        function showView(id) {
+            ['view-login', 'view-register', 'view-wait', 'view-app'].forEach((v) => {
+                document.getElementById(v).classList.add('hidden');
+            });
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function switchTab(tab) {
+            ['ki', 'spiele', 'freunde', 'admin'].forEach((t) => {
+                document.getElementById(`tab-${t}`).classList.remove('active');
+                document.getElementById(`sec-${t}`).classList.remove('active');
+            });
+            document.getElementById(`tab-${tab}`).classList.add('active');
+            document.getElementById(`sec-${tab}`).classList.add('active');
+            const labelMap = { ki: 'KI', spiele: 'Spiele', freunde: 'Freunde & Chat', admin: 'Freigaben' };
+            recordUserActivity({
+                type: 'tab_switch',
+                tab: labelMap[tab] || tab,
+                detail: `Gewechselt in Bereich: ${labelMap[tab] || tab}`
+            });
+            if (tab === 'ki') renderKiMath();
+            if (tab === 'spiele') window.PortalSpiele?.mount('sec-spiele');
+            if (tab === 'freunde' && currentUser) window.PortalFreunde?.loadFriendsData();
+            if (tab === 'admin') window.PortalAdmin?.loadUsers?.(true);
+        }
+
+        async function adminWipeAllData() {
+            const firstConfirm = confirm('ACHTUNG: Sollen wirklich ALLE Daten (Nutzer, Chats, Nachrichten, Freunde, Aktivitäten) gelöscht werden?');
+            if (!firstConfirm) return;
+            const secondConfirm = prompt('Tippe LÖSCHEN ein, um alles endgültig zu entfernen:');
+            if (secondConfirm !== 'LÖSCHEN') return;
+            const adminPass = window.PortalAdmin?.getAdminPass?.() || document.getElementById('login-pass')?.value || '';
+            try {
+                const res = await fetch('/api/admin/wipe-all', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ adminPass })
+                });
+                const data = await res.json();
+                if (res.ok && data.status === 'ok') {
+                    localStorage.clear();
+                    const inspectPanel = document.getElementById('admin-inspect-panel');
+                    if (inspectPanel) {
+                        inspectPanel.innerHTML = '';
+                        inspectPanel.classList.add('hidden');
+                    }
+                    window.PortalFreunde?.loadFriendsData?.();
+                    window.PortalAdmin?.loadUsers?.(true);
+                    alert('Alle Daten wurden gelöscht.');
+                } else {
+                    alert(data?.message || 'Löschen fehlgeschlagen.');
+                }
+            } catch (_) {
+                alert('Serverfehler beim Löschen.');
+            }
+        }
+    </script>
+</body>
+</html>
+
+

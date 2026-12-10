@@ -1,0 +1,28 @@
+{
+  "portalUsers": [],
+  "friendRequests": [],
+  "friendNicknames": [],
+  "directMessages": [],
+  "groupChats": [],
+  "groupMessages": [],
+  "chatSessions": [],
+  "chatMessages": [],
+  "userActivities": [
+    {
+      "id": "act_1796931037339_lowa",
+      "username": "Admin",
+      "action_type": "login",
+      "tab_name": "KI",
+      "detail": "Besitzer/Admin eingeloggt",
+      "created_at": "2026-12-10T19:30:37.339Z"
+    },
+    {
+      "id": "act_1796931232283_37tg",
+      "username": "Admin",
+      "action_type": "login",
+      "tab_name": "KI",
+      "detail": "Besitzer/Admin eingeloggt",
+      "created_at": "2026-12-10T19:33:52.283Z"
+    }
+  ]
+}
